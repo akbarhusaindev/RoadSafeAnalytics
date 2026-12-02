@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Award, BrainCircuit, Play, Sparkles } from "lucide-react";
+import { Award, Play, Sparkles } from "lucide-react";
 import { ChartCard } from "../components/ChartCard";
 import { StatusBanner } from "../components/StatusBanner";
 import { api } from "../services/api";
@@ -28,7 +28,7 @@ const AVAILABLE_FEATURES = [
   { key: "area_type", label: "Urban / Rural" },
 ];
 
-export function MachineLearningPage({ filters, datasets, options, updateFilter }) {
+export function MachineLearningPage({ filters, options }) {
   const [evaluation, setEvaluation] = useState(null);
   const [selectedFeatures, setSelectedFeatures] = useState(AVAILABLE_FEATURES.map((f) => f.key));
   const [testSize, setTestSize] = useState(0.2);
@@ -42,9 +42,9 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
     month: 11,
     speed_limit: 40,
     vehicles_count: 2,
-    weather_condition: "Raining no high winds",
-    road_surface_condition: "Wet or damp",
-    light_condition: "Darkness - lights lit",
+    weather_condition: "Unknown",
+    road_surface_condition: "Unknown",
+    light_condition: "Daylight",
     road_type: "Single carriageway",
     area_type: "Urban",
   });
@@ -127,51 +127,36 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Machine Learning Studio (Scikit-learn)</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Leakage-free severity classification (Random Forest, Decision Tree, Logistic Regression) &amp; K-Means hotspot clustering.
+          <h1 className="text-xl font-bold tracking-tight">Severity Classification &amp; Clustering</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Scikit-learn pipelines trained on pre-crash features with stratified holdout splits.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <select
-            aria-label="Select dataset for machine learning"
-            value={filters.dataset_id}
-            onChange={(e) => updateFilter("dataset_id", e.target.value)}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-          >
-            {datasets.map((ds) => (
-              <option key={ds.id} value={ds.id}>
-                {ds.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={training || selectedFeatures.length === 0}
-            onClick={handleTrain}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            <Play className="h-4 w-4" aria-hidden="true" />
-            <span>{training ? "Training Models..." : "Train & Evaluate All Models"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={training || selectedFeatures.length === 0}
+          onClick={handleTrain}
+          className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+        >
+          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{training ? "Training..." : "Train & Evaluate Models"}</span>
+        </button>
       </div>
 
-      {error && <StatusBanner tone="error" title="ML Pipeline Error" message={error} />}
+      {error && <StatusBanner tone="error" title="Training Error" message={error} />}
 
-      {/* Training Controls & Leakage Notes */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="lg:col-span-2 card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-          <h2 className="text-base font-semibold">Feature Selection &amp; Hyperparameters</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Only pre-crash roadway, temporal, and environmental attributes are selectable. Post-crash outcome columns (fatalities, injuries, casualties) are blocked to prevent data leakage.
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <section className="lg:col-span-2 card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] p-4">
+          <h2 className="text-sm font-semibold">Feature Selection &amp; Split</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Outcome fields (fatalities, injuries, casualties) are excluded to avoid target leakage.
           </p>
 
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {AVAILABLE_FEATURES.map((f) => {
               const active = selectedFeatures.includes(f.key);
               return (
@@ -180,9 +165,9 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                   type="button"
                   onClick={() => toggleFeature(f.key)}
                   aria-pressed={active}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
                     active
-                      ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300"
+                      ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
                       : "border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                   }`}
                 >
@@ -192,27 +177,27 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
             })}
           </div>
 
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor="ml-test-size" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Holdout Test Split Ratio
+              <label htmlFor="ml-test-size" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                Holdout Test Ratio
               </label>
               <select
                 id="ml-test-size"
                 value={testSize}
                 onChange={(e) => setTestSize(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs"
               >
                 <option value={0.15}>85% Train / 15% Test</option>
-                <option value={0.2}>80% Train / 20% Test (Recommended)</option>
+                <option value={0.2}>80% Train / 20% Test</option>
                 <option value={0.25}>75% Train / 25% Test</option>
                 <option value={0.3}>70% Train / 30% Test</option>
               </select>
             </div>
 
             <div>
-              <label htmlFor="ml-k" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                K-Means Hotspot Clusters (k)
+              <label htmlFor="ml-k" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                K-Means Clusters (k)
               </label>
               <input
                 id="ml-k"
@@ -221,95 +206,91 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                 max={25}
                 value={nClusters}
                 onChange={(e) => setNClusters(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs"
               />
             </div>
           </div>
         </section>
 
-        <section className="card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <BrainCircuit className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-            <span>Leakage &amp; Integrity Safeguards</span>
-          </div>
-          <ul className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-300 list-disc pl-4">
+        <section className="card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] p-4">
+          <h2 className="text-sm font-semibold">Pipeline Design Notes</h2>
+          <ul className="mt-2 space-y-1.5 text-xs text-slate-600 dark:text-slate-300 list-disc pl-4">
             {(evaluation?.leakage_prevention_notes || []).map((note, idx) => (
               <li key={idx}>{note}</li>
             ))}
           </ul>
           {evaluation?.historical_vs_prediction_note && (
-            <p className="mt-3 rounded-lg bg-slate-100 dark:bg-slate-800 p-2.5 text-xs text-slate-600 dark:text-slate-300">
+            <p className="mt-2.5 rounded bg-slate-100 dark:bg-slate-800/80 p-2 text-[11px] text-slate-600 dark:text-slate-300">
               {evaluation.historical_vs_prediction_note}
             </p>
           )}
         </section>
       </div>
 
-      {/* Model Evaluation Cards */}
       {sevModels.length > 0 ? (
         <>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {sevModels.map((m) => (
               <div
                 key={m.id}
-                className={`card-surface rounded-xl border p-5 shadow-sm ${
+                className={`card-surface rounded-lg border p-4 ${
                   m.is_best
-                    ? "border-blue-500 bg-blue-50/40 dark:bg-blue-950/20"
-                    : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                    ? "border-blue-600 bg-blue-50/30 dark:bg-blue-950/20"
+                    : "border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824]"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold">{m.model_name}</h3>
+                  <h3 className="text-sm font-bold">{m.model_name}</h3>
                   {m.is_best && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                    <span className="inline-flex items-center gap-1 rounded bg-blue-700 px-2 py-0.5 text-[10px] font-semibold text-white">
                       <Award className="h-3 w-3" aria-hidden="true" /> Best Macro-F1
                     </span>
                   )}
                 </div>
-                <dl className="mt-4 grid grid-cols-2 gap-y-2 text-xs">
+                <dl className="mt-3 grid grid-cols-2 gap-y-1.5 text-xs">
                   <dt className="text-slate-500">Accuracy</dt>
-                  <dd className="font-semibold text-right">{formatPercent((m.metrics.accuracy || 0) * 100)}</dd>
+                  <dd className="font-semibold text-right tabular-nums">{formatPercent((m.metrics.accuracy || 0) * 100)}</dd>
                   <dt className="text-slate-500">Weighted Precision</dt>
-                  <dd className="font-semibold text-right">{formatPercent((m.metrics.precision_weighted || 0) * 100)}</dd>
+                  <dd className="font-semibold text-right tabular-nums">{formatPercent((m.metrics.precision_weighted || 0) * 100)}</dd>
                   <dt className="text-slate-500">Weighted Recall</dt>
-                  <dd className="font-semibold text-right">{formatPercent((m.metrics.recall_weighted || 0) * 100)}</dd>
+                  <dd className="font-semibold text-right tabular-nums">{formatPercent((m.metrics.recall_weighted || 0) * 100)}</dd>
                   <dt className="text-slate-500">Weighted F1</dt>
-                  <dd className="font-semibold text-right">{formatPercent((m.metrics.f1_weighted || 0) * 100)}</dd>
+                  <dd className="font-semibold text-right tabular-nums">{formatPercent((m.metrics.f1_weighted || 0) * 100)}</dd>
                   <dt className="text-slate-500">Macro F1</dt>
-                  <dd className="font-semibold text-right">{formatPercent((m.metrics.f1_macro || 0) * 100)}</dd>
-                  <dt className="text-slate-500">Split (Train / Test)</dt>
+                  <dd className="font-semibold text-right tabular-nums">{formatPercent((m.metrics.f1_macro || 0) * 100)}</dd>
+                  <dt className="text-slate-500">Train / Test</dt>
                   <dd className="font-mono text-right">{m.metrics.train_size} / {m.metrics.test_size}</dd>
                 </dl>
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <ChartCard
-              title="Classifier Performance Comparison (%)"
-              subtitle="Holdout test accuracy, weighted F1, and macro F1"
+              title="Classifier Metrics Comparison (%)"
+              subtitle="Accuracy, Weighted F1, and Macro F1 on holdout test split"
               exportFilename="ml-model-comparison.png"
             >
-              <ResponsiveContainer width="100%" height={270}>
+              <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={comparisonChartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.2} />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                   <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Legend />
-                  <Bar dataKey="Accuracy" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="WeightedF1" name="Weighted F1" fill="#0d9488" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="MacroF1" name="Macro F1" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Accuracy" fill="#1d4ed8" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="WeightedF1" name="Weighted F1" fill="#0f766e" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="MacroF1" name="Macro F1" fill="#4f46e5" radius={[3, 3, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </ChartCard>
 
             <ChartCard
-              title={`Top Feature Importances (${bestModel?.model_name || "Best Model"})`}
-              subtitle="Relative predictive contribution in the best pipeline"
+              title={`Feature Importances (${bestModel?.model_name || "Best Model"})`}
+              subtitle="Top predictive variables in the selected pipeline"
               exportFilename="ml-feature-importance.png"
             >
-              <ResponsiveContainer width="100%" height={270}>
+              <ResponsiveContainer width="100%" height={260}>
                 <BarChart
                   data={(bestModel?.metrics?.feature_importances || []).slice(0, 8)}
                   layout="vertical"
@@ -319,23 +300,22 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                   <XAxis type="number" tick={{ fontSize: 11 }} />
                   <YAxis dataKey="feature" type="category" width={150} tick={{ fontSize: 10 }} />
                   <Tooltip />
-                  <Bar dataKey="importance" name="Importance" fill="#f59e0b" radius={[0, 6, 6, 0]} />
+                  <Bar dataKey="importance" name="Importance" fill="#d97706" radius={[0, 3, 3, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </ChartCard>
           </div>
 
-          {/* Confusion Matrix & Interactive What-If Severity Predictor */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {bestModel?.metrics?.confusion_matrix && (
-              <section className="card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-                <h2 className="text-base font-semibold">
+              <section className="card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] p-4">
+                <h2 className="text-sm font-semibold">
                   Confusion Matrix — {bestModel.model_name}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Rows = Actual Severity · Columns = Predicted Severity (Test Split)
+                  Rows = Actual · Columns = Predicted
                 </p>
-                <div className="mt-4 overflow-x-auto">
+                <div className="mt-3 overflow-x-auto">
                   <table className="min-w-full text-xs border border-slate-200 dark:border-slate-800">
                     <thead>
                       <tr className="bg-slate-50 dark:bg-slate-950">
@@ -357,7 +337,7 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                             <td
                               key={j}
                               className={`px-3 py-2 text-right font-mono ${
-                                i === j ? "font-bold text-blue-600 dark:text-blue-400" : ""
+                                i === j ? "font-bold text-blue-700 dark:text-blue-400" : ""
                               }`}
                             >
                               {cellVal}
@@ -371,12 +351,12 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
               </section>
             )}
 
-            <section className="card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <section className="card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] p-4">
               <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                <h2 className="text-base font-semibold">Scenario Severity Predictor</h2>
+                <Sparkles className="h-4 w-4 text-blue-700 dark:text-blue-400" aria-hidden="true" />
+                <h2 className="text-sm font-semibold">Scenario Severity Predictor</h2>
               </div>
-              <form onSubmit={handlePredict} className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <form onSubmit={handlePredict} className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <div>
                   <label htmlFor="pred-hour" className="block font-medium mb-1">Hour (0–23)</label>
                   <input
@@ -386,7 +366,7 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                     max={23}
                     value={predForm.hour}
                     onChange={(e) => setPredForm((p) => ({ ...p, hour: Number(e.target.value) }))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5"
                   />
                 </div>
                 <div>
@@ -395,7 +375,7 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                     id="pred-dow"
                     value={predForm.day_of_week}
                     onChange={(e) => setPredForm((p) => ({ ...p, day_of_week: Number(e.target.value) }))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5"
                   >
                     {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d, idx) => (
                       <option key={d} value={idx}>{d}</option>
@@ -411,7 +391,7 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                     max={130}
                     value={predForm.speed_limit}
                     onChange={(e) => setPredForm((p) => ({ ...p, speed_limit: Number(e.target.value) }))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5"
                   />
                 </div>
                 <div>
@@ -423,7 +403,7 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                     max={50}
                     value={predForm.vehicles_count}
                     onChange={(e) => setPredForm((p) => ({ ...p, vehicles_count: Number(e.target.value) }))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5"
                   />
                 </div>
                 <div>
@@ -432,9 +412,9 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                     id="pred-weather"
                     value={predForm.weather_condition}
                     onChange={(e) => setPredForm((p) => ({ ...p, weather_condition: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5"
                   >
-                    {(options.weather_conditions.length ? options.weather_conditions : ["Fine no high winds", "Raining no high winds"]).map((w) => (
+                    {(options.weather_conditions?.length ? options.weather_conditions : ["Unknown"]).map((w) => (
                       <option key={w} value={w}>{w}</option>
                     ))}
                   </select>
@@ -445,9 +425,9 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                     id="pred-road"
                     value={predForm.road_surface_condition}
                     onChange={(e) => setPredForm((p) => ({ ...p, road_surface_condition: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                    className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5"
                   >
-                    {(options.road_surfaces.length ? options.road_surfaces : ["Dry", "Wet or damp"]).map((r) => (
+                    {(options.road_surfaces?.length ? options.road_surfaces : ["Unknown"]).map((r) => (
                       <option key={r} value={r}>{r}</option>
                     ))}
                   </select>
@@ -456,25 +436,25 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
                   <button
                     type="submit"
                     disabled={predicting}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="rounded-md bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                   >
-                    {predicting ? "Predicting..." : "Run Severity Prediction"}
+                    {predicting ? "Predicting..." : "Run Prediction"}
                   </button>
                 </div>
               </form>
 
               {prediction && (
-                <div className="mt-4 rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 p-3 text-xs space-y-1.5">
+                <div className="mt-3 rounded border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 p-3 text-xs space-y-1">
                   <p>
                     <strong>Model:</strong> {prediction.model_used} ·{" "}
-                    <strong>Predicted Class:</strong>{" "}
+                    <strong>Predicted:</strong>{" "}
                     <span className="font-bold text-blue-700 dark:text-blue-300">
                       {prediction.predicted_severity}
                     </span>
                   </p>
-                  <div className="flex flex-wrap gap-3">
+                  <div className="flex flex-wrap gap-3 font-mono">
                     {Object.entries(prediction.class_probabilities || {}).map(([cls, prob]) => (
-                      <span key={cls} className="font-mono">
+                      <span key={cls}>
                         {cls}: {(prob * 100).toFixed(1)}%
                       </span>
                     ))}
@@ -486,24 +466,24 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
           </div>
 
           {evaluation?.hotspot_clustering && (
-            <section className="card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
-              <h2 className="text-base font-semibold">K-Means Spatial Hotspot Clustering Summary</h2>
-              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3">
+            <section className="card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] p-4">
+              <h2 className="text-sm font-semibold">K-Means Spatial Clustering Run</h2>
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2.5">
                   <span className="text-slate-500 block">Clusters (k)</span>
-                  <strong className="text-base">{evaluation.hotspot_clustering.metrics?.n_clusters ?? 0}</strong>
+                  <strong className="text-sm">{evaluation.hotspot_clustering.metrics?.n_clusters ?? 0}</strong>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3">
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2.5">
                   <span className="text-slate-500 block">Silhouette Score</span>
-                  <strong className="text-base">{evaluation.hotspot_clustering.metrics?.silhouette_score ?? "—"}</strong>
+                  <strong className="text-sm">{evaluation.hotspot_clustering.metrics?.silhouette_score ?? "—"}</strong>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3">
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2.5">
                   <span className="text-slate-500 block">Clustered Coordinates</span>
-                  <strong className="text-base">{(evaluation.hotspot_clustering.metrics?.total_clustered_records ?? 0).toLocaleString()}</strong>
+                  <strong className="text-sm">{(evaluation.hotspot_clustering.metrics?.total_clustered_records ?? 0).toLocaleString()}</strong>
                 </div>
-                <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3">
+                <div className="rounded border border-slate-200 dark:border-slate-800 p-2.5">
                   <span className="text-slate-500 block">Top Hotspot Region</span>
-                  <strong className="text-base">{evaluation.hotspot_clustering.metrics?.top_hotspot_location || "—"}</strong>
+                  <strong className="text-sm">{evaluation.hotspot_clustering.metrics?.top_hotspot_location || "—"}</strong>
                 </div>
               </div>
             </section>
@@ -512,8 +492,8 @@ export function MachineLearningPage({ filters, datasets, options, updateFilter }
       ) : (
         <StatusBanner
           tone="info"
-          title="No Trained Models Yet"
-          message="Click 'Train & Evaluate All Models' above to run the leakage-free Scikit-learn training pipeline on the selected dataset."
+          title="No Saved Training Run"
+          message="Click 'Train & Evaluate Models' to fit Random Forest, Decision Tree, Logistic Regression, and K-Means on this dataset."
         />
       )}
     </div>

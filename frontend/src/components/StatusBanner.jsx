@@ -23,11 +23,11 @@ export function StatusBanner({ tone = "info", title, message }) {
   const { box, Icon } = styles[tone] || styles.info;
 
   return (
-    <div role="status" className={`rounded-xl border px-4 py-3 text-sm flex items-start gap-3 ${box}`}>
-      <Icon className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
+    <div role="status" className={`rounded-lg border px-3.5 py-2.5 text-xs sm:text-[13px] flex items-start gap-2.5 ${box}`}>
+      <Icon className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
       <div>
         {title && <p className="font-semibold">{title}</p>}
-        <p className={title ? "mt-0.5 text-xs sm:text-sm opacity-95" : ""}>{message}</p>
+        <p className={title ? "mt-0.5 opacity-95" : ""}>{message}</p>
       </div>
     </div>
   );

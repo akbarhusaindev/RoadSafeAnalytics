@@ -23,7 +23,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <DashboardLayout
-        activeDatasetName={activeDataset?.name}
+        activeDataset={activeDataset}
         datasets={filterState.datasets}
         activeDatasetId={filterState.filters.dataset_id}
         onSelectDataset={(id) => filterState.updateFilter("dataset_id", id)}

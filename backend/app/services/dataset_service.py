@@ -13,47 +13,114 @@ from app.schemas.common import AccidentFilters
 from app.schemas.dataset import ColumnInfo, DatasetFilterOptions, DatasetPreviewResponse
 from app.utils.column_mapper import preprocess_dataframe, suggest_column_mapping
 
-SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, str]] = {
+SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
     "uk": {
         "country": "United Kingdom",
+        "region": "Europe",
         "name": "UK — DfT Road Safety Collisions (2023)",
         "filename": "sample_uk_dft_collisions_2023.csv",
+        "publisher": "UK Department for Transport (DfT)",
+        "license": "Open Government Licence v3.0",
+        "source_url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2023.csv",
+        "has_gps": True,
         "source_description": (
             "UK Department for Transport STATS19 2023 Road Safety Data "
             "(6,000 real collision records, Open Government Licence v3.0)."
         ),
     },
     "india": {
-        "country": "India",
-        "name": "India — NHAI Highway Accidents (NH-9 & NH-2)",
-        "filename": "sample_india_nhai_highways.csv",
+        "country": "India (Bengaluru)",
+        "region": "South Asia",
+        "name": "India — Bengaluru Road Safety & CAS Alerts",
+        "filename": "sample_india_bengaluru_cas.csv",
+        "publisher": "Intel / Mobileye Bengaluru Open Fleet Collision-Avoidance Telemetry",
+        "license": "Public Research Dataset (CC BY 4.0 / GitHub Open Mirror)",
+        "source_url": "https://raw.githubusercontent.com/Riyaz18/road-accident/master/bangalore-cas-alerts.csv",
+        "has_gps": True,
         "source_description": (
-            "National Highways Authority of India (NHAI) Pune–Solapur NH-9 & "
-            "Barwa-Adda–Panagarh NH-2 (Zenodo DOI 10.5281/zenodo.7773156)."
+            "Bengaluru BBMP Road Safety Collision-Avoidance System (CAS) telemetry alerts "
+            "(5,000 geolocated real-world near-crash/hazard events across 45+ wards; casualty counts recorded as 0)."
         ),
     },
-    "qatar": {
-        "country": "Qatar (Middle East)",
-        "name": "Middle East (Qatar) — MOI Traffic Accidents",
-        "filename": "sample_qatar_traffic_accidents.csv",
+    "uae": {
+        "country": "UAE (Dubai)",
+        "region": "Middle East",
+        "name": "Middle East (Dubai) — Traffic Incident Reports",
+        "filename": "sample_uae_dubai_accidents.csv",
+        "publisher": "Dubai Traffic Incidents Open Feed (Esri ArcGIS FeatureServer)",
+        "license": "Open Data",
+        "source_url": "https://services1.arcgis.com/wQnFk5ouCfPzTlPw/arcgis/rest/services/Dubai_Traffic_Incidents_WFL1/FeatureServer/0",
+        "has_gps": True,
         "source_description": (
-            "Qatar Ministry of Interior / Open Data Portal MOI-OD-C0-00001 "
-            "(data.gov.qa, 3,940 real records 2020–2025)."
+            "Dubai geolocated Traffic Accidents feed via ArcGIS FeatureServer "
+            "(5,000 real incident records with High/Low severity and COMM_NAME_EN districts; casualty counts recorded as 0)."
+        ),
+    },
+    "usa": {
+        "country": "United States (DC)",
+        "region": "North America",
+        "name": "USA — Washington DC Crashes",
+        "filename": "sample_usa_dc_crashes.csv",
+        "publisher": "District of Columbia Open Data (DC GIS)",
+        "license": "Public Domain / DC Open Data",
+        "source_url": "https://opendata.dc.gov/datasets/DCGIS::crashes-in-dc",
+        "has_gps": True,
+        "source_description": (
+            "District of Columbia Open Data Crashes in DC "
+            "(2,000 real geolocated police crash reports)."
+        ),
+    },
+    "canada": {
+        "country": "Canada (Montreal)",
+        "region": "North America",
+        "name": "Canada — Montreal Road Collisions",
+        "filename": "sample_canada_montreal_crashes.csv",
+        "publisher": "Ville de Montréal / SPVM Open Data",
+        "license": "CC BY 4.0",
+        "source_url": "https://donnees.montreal.ca/dataset/collisions-routieres",
+        "has_gps": True,
+        "source_description": (
+            "Ville de Montréal / SPVM Open Data Collisions Routières "
+            "(4,000 real geolocated collision reports)."
         ),
     },
     "australia": {
         "country": "Australia",
+        "region": "Oceania",
         "name": "Australia — Victoria Road Crash Data",
         "filename": "sample_australia_victoria_crashes.csv",
+        "publisher": "Transport Victoria / DataVic",
+        "license": "CC BY 4.0",
+        "source_url": "https://opendata.transport.vic.gov.au/",
+        "has_gps": True,
         "source_description": (
             "Transport Victoria / DataVic Official Victorian Road Crash Data "
             "(5,000 real records, CC-BY 4.0)."
         ),
     },
+    "new_zealand": {
+        "country": "New Zealand",
+        "region": "Oceania",
+        "name": "New Zealand — NZTA CAS Road Crashes",
+        "filename": "sample_new_zealand_cas_crashes.csv",
+        "publisher": "Waka Kotahi NZ Transport Agency",
+        "license": "CC BY 4.0",
+        "source_url": "https://opendata-nzta.opendata.arcgis.com/datasets/8d684f1841fa4dbea6afaefc8a1ba0fc_0",
+        "has_gps": True,
+        "source_description": (
+            "Waka Kotahi NZTA Crash Analysis System (CAS) Open Data "
+            "(4,000 real geolocated records, CC-BY 4.0)."
+        ),
+    },
     "france": {
         "country": "France",
+        "region": "Europe",
         "name": "France — BAAC Road Traffic Accidents",
         "filename": "sample_france_baac_accidents.csv",
+        "publisher": "French Ministry of the Interior (BAAC)",
+        "license": "Licence Ouverte / Open Licence",
+        "source_url": "https://public.opendatasoft.com/explore/dataset/accidents-corporels-de-la-circulation-millesime/",
+        "has_gps": True,
         "source_description": (
             "French Ministry of the Interior BAAC via Opendatasoft "
             "(4,000 real geolocated records, Licence Ouverte)."
@@ -266,13 +333,15 @@ def resolve_dataset(db: Session, dataset_id: Optional[int]) -> Dataset:
 
 
 def get_filter_options(db: Session, filters: Optional[AccidentFilters] = None) -> DatasetFilterOptions:
-    """Fetch faceted filter options, date bounds, total rows, and current matching count."""
+    """Fetch faceted filter options, years, date bounds, total rows, and current matching count."""
     f = filters or AccidentFilters()
     ds = resolve_dataset(db, f.dataset_id)
     base = db.query(AccidentRecord).filter(AccidentRecord.dataset_id == ds.id)
 
     def _apply_except(exclude_field: str):
         q = base
+        if exclude_field != "year" and f.year is not None:
+            q = q.filter(AccidentRecord.year == f.year)
         if f.date_from is not None:
             q = q.filter(AccidentRecord.accident_date >= f.date_from)
         if f.date_to is not None:
@@ -287,6 +356,10 @@ def get_filter_options(db: Session, filters: Optional[AccidentFilters] = None) -
             q = q.filter(AccidentRecord.road_surface_condition == f.road_surface)
         return q
 
+    years = sorted(
+        {int(r[0]) for r in _apply_except("year").with_entities(AccidentRecord.year).distinct().all() if r[0] is not None},
+        reverse=True,
+    )
     locations = sorted(
         {r[0] for r in _apply_except("location").with_entities(AccidentRecord.location_name).distinct().all() if r[0]}
         | ({f.location} if f.location else set())
@@ -323,6 +396,7 @@ def get_filter_options(db: Session, filters: Optional[AccidentFilters] = None) -
         dataset_id=ds.id,
         total_in_dataset=ds.row_count_cleaned,
         matching_count=matching_count,
+        years=years,
         locations=locations,
         severities=severities,
         weather_conditions=weather,

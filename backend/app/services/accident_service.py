@@ -25,6 +25,8 @@ SORTABLE_COLUMNS = {
 def apply_accident_filters(query: Query, dataset_id: int, filters: AccidentFilters) -> Query:
     """Apply standardized filter predicates to an AccidentRecord SQLAlchemy query."""
     query = query.filter(AccidentRecord.dataset_id == dataset_id)
+    if filters.year is not None:
+        query = query.filter(AccidentRecord.year == filters.year)
     if filters.date_from is not None:
         query = query.filter(AccidentRecord.accident_date >= filters.date_from)
     if filters.date_to is not None:

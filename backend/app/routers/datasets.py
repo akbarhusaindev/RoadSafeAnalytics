@@ -39,8 +39,8 @@ def list_datasets(db: Session = Depends(get_db)) -> List[DatasetResponse]:
 
 
 @router.get("/samples")
-def list_sample_catalog() -> List[Dict[str, str]]:
-    """List all built-in authentic country sample datasets."""
+def list_sample_catalog() -> List[Dict[str, object]]:
+    """List all built-in authentic country sample datasets with publisher & license URLs."""
     return [{"key": k, **v} for k, v in SAMPLE_DATASETS_CATALOG.items()]
 
 
@@ -93,7 +93,10 @@ async def upload_dataset(
 
 @router.post("/load-sample", response_model=List[DatasetResponse])
 def load_sample_dataset(
-    country: Optional[str] = Query(default=None, description="uk, india, qatar, australia, france, or all"),
+    country: Optional[str] = Query(
+        default=None,
+        description="uk, india, uae, usa, canada, australia, new_zealand, france, or all",
+    ),
     db: Session = Depends(get_db),
 ) -> List[DatasetResponse]:
     """Load a specific country's authentic sample dataset or all available country samples."""

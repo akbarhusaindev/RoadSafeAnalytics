@@ -5,15 +5,15 @@ function isCompleteValidDate(str) {
   if (!str) return true;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
   const year = Number(str.slice(0, 4));
-  if (year < 1900 || year > 2100) return false;
+  if (year < 1900 || year > 2200) return false;
   const dt = new Date(`${str}T00:00:00Z`);
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === str;
 }
 
 export function FilterBar({
   filters,
-  datasets,
   options,
+  autoNotice,
   onChange,
   onReset,
   showWeatherAndRoad = true,
@@ -26,7 +26,7 @@ export function FilterBar({
     setDateFromDraft(filters.date_from || "");
     setDateToDraft(filters.date_to || "");
     setDateWarning("");
-  }, [filters.date_from, filters.date_to, filters.dataset_id]);
+  }, [filters.date_from, filters.date_to, filters.dataset_id, filters.year]);
 
   const commitDate = (key, rawVal) => {
     if (!rawVal) {
@@ -35,13 +35,13 @@ export function FilterBar({
       return;
     }
     if (!isCompleteValidDate(rawVal)) {
-      setDateWarning("Please enter a valid 4-digit year date (YYYY-MM-DD, 1900–2100).");
+      setDateWarning("Enter a valid date (YYYY-MM-DD, year 1900–2100).");
       return;
     }
     const nextFrom = key === "date_from" ? rawVal : dateFromDraft;
     const nextTo = key === "date_to" ? rawVal : dateToDraft;
     if (nextFrom && nextTo && nextFrom > nextTo) {
-      setDateWarning("Start date ('Date From') cannot be later than 'Date To'.");
+      setDateWarning("'Date From' cannot be later than 'Date To'.");
       return;
     }
     setDateWarning("");
@@ -49,7 +49,8 @@ export function FilterBar({
   };
 
   const hasActiveFilters = Boolean(
-    filters.date_from ||
+    filters.year ||
+      filters.date_from ||
       filters.date_to ||
       filters.location ||
       filters.severity ||
@@ -64,62 +65,63 @@ export function FilterBar({
   return (
     <section
       aria-label="Analytical filters"
-      className="no-print card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3"
+      className="no-print card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] px-4 py-3.5 space-y-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            <span>Active Query Filters</span>
-          </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+            Filters
+          </span>
           {options.total_in_dataset > 0 && (
-            <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-              Matching: <strong className="mx-1">{options.matching_count.toLocaleString()}</strong> of{" "}
-              {options.total_in_dataset.toLocaleString()}
+            <span className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+              {options.matching_count.toLocaleString()} / {options.total_in_dataset.toLocaleString()} rows
             </span>
           )}
           {options.min_date && options.max_date && (
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Dataset dates: <span className="font-mono">{options.min_date}</span> →{" "}
-              <span className="font-mono">{options.max_date}</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+              {options.min_date} .. {options.max_date}
             </span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setDateWarning("");
-            onReset();
-          }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reset Filters</span>
-        </button>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setDateWarning("");
+              onReset();
+            }}
+            className="inline-flex items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
         <div>
-          <label htmlFor="filter-dataset" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-            Dataset
+          <label htmlFor="filter-year" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+            Year
           </label>
           <select
-            id="filter-dataset"
-            value={filters.dataset_id}
-            onChange={(e) => onChange("dataset_id", e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+            id="filter-year"
+            value={filters.year}
+            onChange={(e) => onChange("year", e.target.value)}
+            className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           >
-            {datasets.map((ds) => (
-              <option key={ds.id} value={ds.id}>
-                {ds.name} ({ds.row_count_cleaned.toLocaleString()})
+            <option value="">All Years ({options.years?.length || 0})</option>
+            {(options.years || []).map((y) => (
+              <option key={y} value={y}>
+                {y}
               </option>
             ))}
           </select>
         </div>
 
         <div>
-          <label htmlFor="filter-date-from" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+          <label htmlFor="filter-date-from" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
             Date From
           </label>
           <input
@@ -136,12 +138,12 @@ export function FilterBar({
               }
             }}
             onBlur={(e) => commitDate("date_from", e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+            className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div>
-          <label htmlFor="filter-date-to" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+          <label htmlFor="filter-date-to" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
             Date To
           </label>
           <input
@@ -158,19 +160,19 @@ export function FilterBar({
               }
             }}
             onBlur={(e) => commitDate("date_to", e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+            className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           />
         </div>
 
         <div>
-          <label htmlFor="filter-location" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+          <label htmlFor="filter-location" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
             Location / Region
           </label>
           <select
             id="filter-location"
             value={filters.location}
             onChange={(e) => onChange("location", e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+            className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           >
             <option value="">All Locations ({options.locations.length})</option>
             {options.locations.map((loc) => (
@@ -182,16 +184,16 @@ export function FilterBar({
         </div>
 
         <div>
-          <label htmlFor="filter-severity" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+          <label htmlFor="filter-severity" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
             Severity
           </label>
           <select
             id="filter-severity"
             value={filters.severity}
             onChange={(e) => onChange("severity", e.target.value)}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+            className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
           >
-            <option value="">All Severities</option>
+            <option value="">All Severities ({options.severities.length})</option>
             {options.severities.map((sev) => (
               <option key={sev} value={sev}>
                 {sev}
@@ -203,16 +205,16 @@ export function FilterBar({
         {showWeatherAndRoad && (
           <>
             <div>
-              <label htmlFor="filter-weather" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label htmlFor="filter-weather" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Weather
               </label>
               <select
                 id="filter-weather"
                 value={filters.weather}
                 onChange={(e) => onChange("weather", e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
               >
-                <option value="">All Weather</option>
+                <option value="">All Weather ({options.weather_conditions.length})</option>
                 {options.weather_conditions.map((w) => (
                   <option key={w} value={w}>
                     {w}
@@ -222,16 +224,16 @@ export function FilterBar({
             </div>
 
             <div>
-              <label htmlFor="filter-road" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              <label htmlFor="filter-road" className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                 Road Surface
               </label>
               <select
                 id="filter-road"
                 value={filters.road_surface}
                 onChange={(e) => onChange("road_surface", e.target.value)}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100"
+                className="w-full rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0b0f17] px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100"
               >
-                <option value="">All Surfaces</option>
+                <option value="">All Surfaces ({options.road_surfaces.length})</option>
                 {options.road_surfaces.map((r) => (
                   <option key={r} value={r}>
                     {r}
@@ -243,16 +245,22 @@ export function FilterBar({
         )}
       </div>
 
+      {autoNotice && (
+        <div className="rounded border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 px-3 py-1.5 text-xs text-blue-800 dark:text-blue-200">
+          {autoNotice}
+        </div>
+      )}
+
       {(dateWarning || (hasActiveFilters && options.total_in_dataset > 0 && options.matching_count === 0)) && (
-        <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               {dateWarning
                 ? dateWarning
                 : dateOutOfRange
-                ? `Selected date filter falls outside this dataset's date span (${options.min_date} to ${options.max_date}).`
-                : "No accident records match the combined filter criteria."}
+                ? `Selected date filter falls outside dataset range (${options.min_date} to ${options.max_date}). Note: year-only datasets (Qatar/NZ) index records on Jan 1 — use the Year dropdown.`
+                : "No accident records match this exact filter combination."}
             </span>
           </div>
           <button

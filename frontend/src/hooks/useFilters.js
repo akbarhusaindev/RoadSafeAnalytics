@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../services/api";
 
 const INITIAL_FILTERS = {
   dataset_id: "",
+  year: "",
   date_from: "",
   date_to: "",
   location: "",
@@ -14,10 +15,13 @@ const INITIAL_FILTERS = {
 export function useFilters() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [datasets, setDatasets] = useState([]);
+  const [autoNotice, setAutoNotice] = useState("");
+  const lastChangedKeyRef = useRef(null);
   const [options, setOptions] = useState({
     dataset_id: null,
     total_in_dataset: 0,
     matching_count: 0,
+    years: [],
     locations: [],
     severities: [],
     weather_conditions: [],
@@ -44,15 +48,44 @@ export function useFilters() {
 
   useEffect(() => {
     if (!filters.dataset_id) return;
+    let cancelled = false;
     api
       .getFilterOptions(filters)
       .then((opts) => {
+        if (cancelled) return;
         setOptions(opts);
+
+        // If changing location/year left an incompatible secondary filter with 0 rows, auto-clear it
+        const changedKey = lastChangedKeyRef.current;
+        if (
+          opts.matching_count === 0 &&
+          opts.total_in_dataset > 0 &&
+          (changedKey === "location" || changedKey === "year" || changedKey === "date_from" || changedKey === "date_to")
+        ) {
+          const hasSecondary = Boolean(filters.severity || filters.weather || filters.road_surface);
+          if (hasSecondary) {
+            lastChangedKeyRef.current = null;
+            setAutoNotice(
+              "Adjusted incompatible secondary filters (severity/weather/road) for the selected region or period."
+            );
+            setFilters((prev) => ({
+              ...prev,
+              severity: "",
+              weather: "",
+              road_surface: "",
+            }));
+          }
+        }
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [JSON.stringify(filters)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateFilter = useCallback((key, value) => {
+    lastChangedKeyRef.current = key;
+    setAutoNotice("");
     setFilters((prev) => {
       if (key === "dataset_id") {
         return {
@@ -60,11 +93,21 @@ export function useFilters() {
           dataset_id: value,
         };
       }
+      if (key === "year") {
+        return {
+          ...prev,
+          year: value,
+          date_from: "",
+          date_to: "",
+        };
+      }
       return { ...prev, [key]: value };
     });
   }, []);
 
   const resetFilters = useCallback(() => {
+    lastChangedKeyRef.current = null;
+    setAutoNotice("");
     setFilters((prev) => ({ ...INITIAL_FILTERS, dataset_id: prev.dataset_id }));
   }, []);
 
@@ -72,6 +115,7 @@ export function useFilters() {
     filters,
     datasets,
     options,
+    autoNotice,
     updateFilter,
     resetFilters,
     refreshDatasets,

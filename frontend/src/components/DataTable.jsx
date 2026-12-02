@@ -13,7 +13,7 @@ export function DataTable({
   onPageChange,
 }) {
   return (
-    <div className="card-surface rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+    <div className="card-surface rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121824] overflow-hidden">
       <div
         tabIndex={0}
         role="region"

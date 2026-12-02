@@ -43,6 +43,7 @@ class DatasetFilterOptions(BaseModel):
     dataset_id: Optional[int] = None
     total_in_dataset: int = 0
     matching_count: int = 0
+    years: List[int] = Field(default_factory=list)
     locations: List[str] = Field(default_factory=list)
     severities: List[str] = Field(default_factory=list)
     weather_conditions: List[str] = Field(default_factory=list)

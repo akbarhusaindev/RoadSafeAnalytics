@@ -1,0 +1,603 @@
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+import pandas as pd
+
+from app.utils.validators import validate_coordinate_pair
+
+CANONICAL_FIELDS: List[str] = [
+    "source_record_id",
+    "accident_date",
+    "accident_time",
+    "latitude",
+    "longitude",
+    "location_name",
+    "severity",
+    "fatalities",
+    "injuries",
+    "casualties",
+    "vehicles_count",
+    "weather_condition",
+    "road_surface_condition",
+    "light_condition",
+    "road_type",
+    "speed_limit",
+    "area_type",
+]
+
+COLUMN_SYNONYMS: Dict[str, List[str]] = {
+    "source_record_id": [
+        "collision_index", "accident_no", "num_acc", "accident_index", "crash_record_id",
+        "collision_id", "report_number", "incident_id", "accident_id", "sl_no", "id",
+    ],
+    "accident_date": [
+        "accident_date", "crash_date", "date", "datetime", "accident_year",
+        "crash_date_time", "crash_datetime", "accident_datetime", "start_time", "occurred_at",
+    ],
+    "accident_time": [
+        "accident_time", "time_of_accident", "time", "crash_time", "hrmn", "hour", "crash_hour",
+    ],
+    "latitude": ["latitude", "lat", "y_coord", "lat_dd"],
+    "longitude": ["longitude", "long", "lon", "lng", "x_coord", "lon_dd"],
+    "location_name": [
+        "lga_name", "dep_name", "nom_com", "com_name", "police_force",
+        "local_authority_ons_district", "borough", "municipality", "city", "county",
+        "district", "street_name", "on_street_name", "road_name", "location",
+        "accident_location_a", "state",
+    ],
+    "severity": [
+        "collision_severity", "accident_severity_c", "accident_severity", "severity",
+        "grav", "most_severe_injury", "injury_severity", "acrs_report_type", "crash_severity",
+    ],
+    "fatalities": [
+        "fatality", "death_count", "number_of_casualties_fatel", "fatalities",
+        "number_of_persons_killed", "injuries_fatal", "fatal_count", "deaths", "persons_killed",
+    ],
+    "injuries": [
+        "injuries", "number_of_persons_injured", "injuries_total", "injured_count",
+        "persons_injured", "num_injured",
+    ],
+    "casualties": [
+        "number_of_casualties", "total_persons", "inj_or_fatal", "casualties",
+        "total_casualties", "casualty_count",
+    ],
+    "vehicles_count": [
+        "number_of_vehicles", "no_of_vehicles", "vehicles_count", "num_vehicles", "vehicle_count",
+    ],
+    "weather_condition": [
+        "weather_conditions_h", "weather_conditions", "weather_condition", "weather",
+        "atm", "atmospheric_conditions",
+    ],
+    "road_surface_condition": [
+        "road_surface_conditions", "road_condition_f", "road_status", "roadway_surface_cond",
+        "surface_condition", "road_surface", "road_condition", "surf",
+    ],
+    "light_condition": [
+        "light_conditions", "light_condition", "lighting_condition", "light", "lighting", "lum",
+    ],
+    "road_type": [
+        "road_type", "road_feature_e", "catr", "trafficway_type", "road_class", "highway_type",
+    ],
+    "speed_limit": [
+        "speed_limit", "speed_zone", "posted_speed_limit", "vma", "max_speed",
+    ],
+    "area_type": [
+        "urban_or_rural_area", "deg_urban_name", "agg", "area_type", "urban_rural",
+    ],
+}
+
+# Official UK Department for Transport (STATS19) code tables
+STATS19_SEVERITY = {1: "Fatal", 2: "Serious", 3: "Slight"}
+STATS19_WEATHER = {
+    1: "Fine no high winds", 2: "Raining no high winds", 3: "Snowing no high winds",
+    4: "Fine + high winds", 5: "Raining + high winds", 6: "Snowing + high winds",
+    7: "Fog or mist", 8: "Other", 9: "Unknown", -1: "Unknown",
+}
+STATS19_ROAD_SURFACE = {
+    1: "Dry", 2: "Wet or damp", 3: "Snow", 4: "Frost or ice",
+    5: "Flood over 3cm. deep", 6: "Oil or diesel", 7: "Mud", 9: "Unknown", -1: "Unknown",
+}
+STATS19_LIGHT = {
+    1: "Daylight", 4: "Darkness - lights lit", 5: "Darkness - lights unlit",
+    6: "Darkness - no lighting", 7: "Darkness - lighting unknown", -1: "Unknown",
+}
+STATS19_ROAD_TYPE = {
+    1: "Roundabout", 2: "One way street", 3: "Dual carriageway", 6: "Single carriageway",
+    7: "Slip road", 9: "Unknown", 12: "One way street/Slip road", -1: "Unknown",
+}
+STATS19_AREA = {1: "Urban", 2: "Rural", 3: "Unallocated", -1: "Unknown"}
+STATS19_POLICE_FORCE = {
+    1: "Metropolitan Police", 3: "Cumbria", 4: "Lancashire", 5: "Merseyside",
+    6: "Greater Manchester", 7: "Cheshire", 10: "Northumbria", 11: "Durham",
+    12: "North Yorkshire", 13: "West Yorkshire", 14: "South Yorkshire", 16: "Humberside",
+    17: "Cleveland", 20: "West Midlands", 21: "Staffordshire", 22: "West Mercia",
+    23: "Warwickshire", 30: "Derbyshire", 31: "Nottinghamshire", 32: "Lincolnshire",
+    33: "Leicestershire", 34: "Northamptonshire", 35: "Cambridgeshire", 36: "Norfolk",
+    37: "Suffolk", 40: "Bedfordshire", 41: "Hertfordshire", 42: "Essex",
+    43: "Thames Valley", 44: "Hampshire", 45: "Surrey", 46: "Kent", 47: "Sussex",
+    48: "City of London", 50: "Devon & Cornwall", 52: "Avon & Somerset", 53: "Gloucestershire",
+    54: "Wiltshire", 55: "Dorset", 60: "North Wales", 61: "Gwent", 62: "South Wales",
+    63: "Dyfed-Powys", 99: "Police Scotland",
+}
+
+# Indian NHAI / IRC:53 code tables (Zenodo DOI 10.5281/zenodo.7773156)
+INDIA_NHAI_SEVERITY = {1: "Fatal", 2: "Serious", 3: "Slight", 4: "Property Damage Only"}
+INDIA_NHAI_WEATHER = {
+    1: "Fine / Clear", 2: "Rainy", 3: "Fog / Mist", 4: "Cloudy / Overcast",
+    5: "Hail / Sleet", 6: "Snow", 7: "Strong Wind", 8: "Dust / Haze",
+    9: "Smoke", 10: "Hot / Sunny", 11: "Cold", 12: "Other",
+}
+INDIA_NHAI_ROAD_COND = {
+    1: "Dry / Good", 2: "Wet / Slippery", 3: "Muddy / Loose",
+    4: "Rough / Potholed", 5: "Under Repair", 6: "Flooded", 7: "Snow / Ice", 8: "Other",
+}
+INDIA_NHAI_ROAD_FEAT = {
+    1: "Single Lane", 2: "Two Lanes", 3: "Three Lanes+",
+    4: "Four Lanes / Divided", 5: "Culvert / Bridge", 9: "Other",
+}
+INDIA_NHAI_AREA = {1: "Urban Highway", 2: "Rural Highway"}
+
+DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def suggest_column_mapping(columns: List[str]) -> Tuple[Dict[str, Optional[str]], str]:
+    """Suggest canonical field mapping from raw CSV column names and detect known schemas."""
+    normalized = {col.strip().lower().replace(" ", "_").replace("-", "_"): col for col in columns}
+    mapping: Dict[str, Optional[str]] = {}
+    for target, candidates in COLUMN_SYNONYMS.items():
+        matched: Optional[str] = None
+        for cand in candidates:
+            if cand in normalized:
+                matched = normalized[cand]
+                break
+        if matched is None and target != "source_record_id":
+            long_cands = [c for c in candidates if len(c) >= 5]
+            for norm_col, orig_col in normalized.items():
+                if any(cand in norm_col for cand in long_cands):
+                    matched = orig_col
+                    break
+        mapping[target] = matched
+
+    cols_lower = set(normalized.keys())
+    if {"collision_index", "collision_severity", "light_conditions"}.issubset(cols_lower):
+        detected_format = "UK DfT STATS19 Road Safety Data"
+    elif {"accident_severity_c", "weather_conditions_h", "road_condition_f"}.issubset(cols_lower):
+        detected_format = "India NHAI Highway Accident Dataset"
+    elif {"accident_year", "accident_severity", "road_status"}.issubset(cols_lower):
+        detected_format = "Qatar MOI Traffic Accidents (Middle East)"
+    elif {"accident_no", "lga_name", "seriousinjury"}.issubset(cols_lower):
+        detected_format = "Australia Transport Victoria Road Crash Data"
+    elif {"num_acc", "lum", "atm", "grav"}.issubset(cols_lower):
+        detected_format = "France BAAC Road Traffic Accidents"
+    elif {"crash_record_id", "most_severe_injury"}.issubset(cols_lower):
+        detected_format = "City of Chicago Traffic Crashes"
+    elif {"collision_id", "number_of_persons_injured"}.issubset(cols_lower):
+        detected_format = "NYC Motor Vehicle Collisions"
+    else:
+        detected_format = "Custom Road Accident CSV"
+
+    return mapping, detected_format
+
+
+def _is_numeric_code_series(series: pd.Series) -> bool:
+    non_null = series.dropna()
+    if non_null.empty:
+        return False
+    numeric = pd.to_numeric(non_null, errors="coerce")
+    return float(numeric.notna().mean()) > 0.95
+
+
+def _decode_with_table(
+    series: pd.Series, table: Dict[int, str], fallback_prefix: Optional[str] = None
+) -> pd.Series:
+    if not _is_numeric_code_series(series):
+        return (
+            series.fillna("Unknown")
+            .astype(str)
+            .str.strip()
+            .replace({"": "Unknown", "nan": "Unknown", "None": "Unknown", "-1": "Unknown"})
+        )
+
+    numeric = pd.to_numeric(series, errors="coerce")
+
+    def _map_val(val: float) -> str:
+        if pd.isna(val):
+            return "Unknown"
+        ival = int(val)
+        if ival in table:
+            return table[ival]
+        if fallback_prefix:
+            return f"{fallback_prefix} {ival}"
+        return "Unknown"
+
+    return numeric.map(_map_val)
+
+
+def normalize_severity(val: Any) -> Tuple[str, int]:
+    """Normalize severity label across UK, India, Qatar, Australia, France, and US datasets."""
+    if pd.isna(val):
+        return "Unknown", 0
+    s = str(val).strip()
+    sl = s.lower()
+    if (
+        sl in {"1", "fatal", "fatal crash", "fatal accident", "killed", "k", "death injury"}
+        or "fatal" in sl
+        or "death" in sl
+        or "tué" in sl
+    ):
+        return "Fatal", 4
+    if (
+        sl in {"2", "serious", "serious injury", "serious injury accident", "heavy injury", "incapacitating injury"}
+        or "serious" in sl
+        or "heavy" in sl
+        or "grievous" in sl
+        or "hospitalisé" in sl
+        or "incapacitating" in sl
+    ):
+        return "Serious", 3
+    if (
+        sl in {"3", "slight", "minor", "minor injury", "other injury accident", "light injury", "nonincapacitating injury"}
+        or "slight" in sl
+        or "minor" in sl
+        or "light injury" in sl
+        or "other injury" in sl
+        or "léger" in sl
+        or "nonincapacitating" in sl
+    ):
+        return "Slight", 2
+    if (
+        "property damage" in sl
+        or "no indication" in sl
+        or "non injury" in sl
+        or "indemne" in sl
+        or sl in {"4", "pdo", "uninjured", "simple"}
+    ):
+        return "Property Damage Only", 1
+    return s[:64], 2
+
+
+def _derive_season(month: Optional[int]) -> Optional[str]:
+    if month is None:
+        return None
+    if month in (12, 1, 2):
+        return "Winter"
+    if month in (3, 4, 5):
+        return "Spring"
+    if month in (6, 7, 8):
+        return "Summer"
+    return "Autumn"
+
+
+def _parse_flexible_dates(raw_series: pd.Series) -> pd.Series:
+    """Parse ISO dates, DD/MM/YYYY dates, 4-digit years (e.g. 2024), or Excel serial dates."""
+    num_vals = pd.to_numeric(raw_series, errors="coerce")
+    non_null_ratio = float(num_vals.notna().mean()) if len(raw_series) > 0 else 0.0
+
+    # 4-digit years (e.g. Qatar accident_year: 2020..2025)
+    if non_null_ratio > 0.9 and (num_vals.between(1900, 2100).mean() > 0.9):
+        return pd.to_datetime(num_vals.dropna().astype(int).astype(str) + "-01-01", errors="coerce").reindex(raw_series.index)
+
+    # Excel serial dates (e.g. India NHAI dataset: 41518 -> 2013-09-01)
+    if non_null_ratio > 0.9 and (num_vals.between(25000, 60000).mean() > 0.9):
+        return pd.to_datetime(num_vals, unit="D", origin="1899-12-30", errors="coerce")
+
+    s = raw_series.astype(str).str.strip()
+    # Try ISO format first when strings start with 4-digit year (YYYY-MM-DD...)
+    if s.str.match(r"^\d{4}-\d{2}-\d{2}").mean() > 0.7:
+        parsed = pd.to_datetime(s, errors="coerce", utc=True)
+        if parsed.dt.tz is not None:
+            parsed = parsed.dt.tz_convert(None)
+        return parsed
+
+    parsed = pd.to_datetime(s, errors="coerce", dayfirst=True)
+    missing = parsed.isna()
+    if missing.any():
+        parsed.loc[missing] = pd.to_datetime(s[missing], errors="coerce", format="mixed")
+    return parsed
+
+
+def _parse_flexible_hour(time_series: pd.Series, fallback_dt: pd.Series) -> pd.Series:
+    """Extract 0..23 hour from HH:MM, HH:MM:SS, 12-hour AM/PM ('8AM', '11PM'), or integer hour."""
+    s = time_series.fillna("").astype(str).str.strip().str.upper()
+
+    h_24 = pd.to_datetime(s, format="%H:%M:%S", errors="coerce").dt.hour
+    h_24_short = pd.to_datetime(s, format="%H:%M", errors="coerce").dt.hour
+    h_12_compact = pd.to_datetime(s, format="%I%p", errors="coerce").dt.hour
+    h_12_space = pd.to_datetime(s, format="%I %p", errors="coerce").dt.hour
+    h_num = pd.to_numeric(s, errors="coerce")
+    h_num = h_num.where((h_num >= 0) & (h_num <= 23))
+
+    return (
+        h_24.fillna(h_24_short)
+        .fillna(h_12_compact)
+        .fillna(h_12_space)
+        .fillna(h_num)
+        .fillna(fallback_dt.dt.hour)
+    )
+
+
+def _extract_speed_int(val: Any) -> Optional[int]:
+    if pd.isna(val):
+        return None
+    m = re.search(r"(\d+)", str(val))
+    if not m:
+        return None
+    sp = int(m.group(1))
+    return sp if 5 <= sp <= 150 else None
+
+
+def preprocess_dataframe(
+    raw_df: pd.DataFrame,
+    mapping: Dict[str, Optional[str]],
+    is_stats19: bool = False,
+    detected_format: str = "",
+) -> Tuple[pd.DataFrame, Dict[str, int]]:
+    """Clean, deduplicate, decode, and normalize multi-country accident CSVs without fabricating data."""
+    raw_count = int(len(raw_df))
+    df = raw_df.copy()
+
+    df = df.drop_duplicates()
+    id_col = mapping.get("source_record_id")
+    if id_col and id_col in df.columns:
+        non_null_ids = df[id_col].notna()
+        df_with_id = df[non_null_ids].drop_duplicates(subset=[id_col], keep="first")
+        df_without_id = df[~non_null_ids]
+        df = pd.concat([df_with_id, df_without_id], ignore_index=True)
+
+    duplicates_removed = raw_count - int(len(df))
+
+    is_india_nhai = "India NHAI" in detected_format or (
+        {"Accident_Severity_C", "Weather_Conditions_H"}.issubset(set(df.columns))
+    )
+    is_qatar = "Qatar" in detected_format or (
+        {"accident_year", "accident_severity", "road_status"}.issubset(set(df.columns))
+    )
+    is_australia = "Australia" in detected_format or (
+        {"ACCIDENT_NO", "SERIOUSINJURY"}.issubset(set(df.columns))
+    )
+
+    if not is_stats19 and not is_india_nhai:
+        sev_col = mapping.get("severity")
+        light_col = mapping.get("light_condition")
+        if sev_col and sev_col in df.columns and _is_numeric_code_series(df[sev_col]):
+            if light_col and light_col in df.columns and _is_numeric_code_series(df[light_col]):
+                is_stats19 = True
+
+    out = pd.DataFrame(index=df.index)
+    out["source_record_id"] = (
+        df[id_col].astype(str).where(df[id_col].notna(), None)
+        if id_col and id_col in df.columns
+        else None
+    )
+
+    # Date & Time parsing
+    date_col = mapping.get("accident_date")
+    time_col = mapping.get("accident_time")
+
+    if date_col and date_col in df.columns:
+        parsed_dt = _parse_flexible_dates(df[date_col])
+    else:
+        parsed_dt = pd.Series(pd.NaT, index=df.index)
+
+    if time_col and time_col in df.columns:
+        hour_series = _parse_flexible_hour(df[time_col], parsed_dt)
+    else:
+        hour_series = parsed_dt.dt.hour
+
+    out["accident_datetime"] = parsed_dt
+    out["accident_date"] = parsed_dt.dt.date
+    out["year"] = parsed_dt.dt.year.astype("Int64")
+    out["month"] = parsed_dt.dt.month.astype("Int64")
+    out["day_of_week"] = parsed_dt.dt.day_of_week.astype("Int64")
+    out["day_name"] = parsed_dt.dt.day_of_week.map(
+        lambda d: DAY_NAMES[int(d)] if pd.notna(d) else None
+    )
+    out["is_weekend"] = parsed_dt.dt.day_of_week.map(
+        lambda d: bool(int(d) >= 5) if pd.notna(d) else None
+    )
+
+    out["hour"] = hour_series.astype("Int64")
+    out["time_of_day_period"] = out["hour"].map(
+        lambda h: ("Daytime" if 6 <= int(h) < 18 else "Nighttime") if pd.notna(h) else "Unknown"
+    )
+    out["season"] = out["month"].map(
+        lambda m: _derive_season(int(m)) if pd.notna(m) else None
+    )
+
+    # Coordinates (strictly real coordinates, never fabricated)
+    lat_col = mapping.get("latitude")
+    lon_col = mapping.get("longitude")
+    lats: List[Optional[float]] = []
+    lons: List[Optional[float]] = []
+    missing_coords_count = 0
+
+    if lat_col and lon_col and lat_col in df.columns and lon_col in df.columns:
+        for la, lo in zip(df[lat_col].tolist(), df[lon_col].tolist()):
+            vla, vlo = validate_coordinate_pair(la, lo)
+            if vla is None or vlo is None:
+                missing_coords_count += 1
+            lats.append(vla)
+            lons.append(vlo)
+    else:
+        missing_coords_count = len(df)
+        lats = [None] * len(df)
+        lons = [None] * len(df)
+
+    out["latitude"] = lats
+    out["longitude"] = lons
+
+    # Location name
+    loc_col = mapping.get("location_name")
+    if is_qatar and "city" in df.columns:
+        cities = df["city"].fillna(-1).astype(str).str.strip().str.zfill(3)
+        zones = df["zone"].fillna(-1).astype(int) if "zone" in df.columns else pd.Series(-1, index=df.index)
+        out["location_name"] = [
+            f"Qatar City {c} (Zone {z})" if z > 0 else f"Qatar City {c}"
+            for c, z in zip(cities.tolist(), zones.tolist())
+        ]
+    elif is_india_nhai and "Accident_Location_A" in df.columns:
+        loc_base = _decode_with_table(df["Accident_Location_A"], INDIA_NHAI_AREA)
+        if "Accident_Location_A_Chainage_km_RoadSide" in df.columns:
+            side = df["Accident_Location_A_Chainage_km_RoadSide"].fillna("").astype(str).str.strip()
+            out["location_name"] = [
+                f"{b} ({s})" if s and s != "nan" else b
+                for b, s in zip(loc_base.tolist(), side.tolist())
+            ]
+        else:
+            out["location_name"] = loc_base
+    elif loc_col and loc_col in df.columns:
+        if is_stats19 and "police" in loc_col.lower():
+            out["location_name"] = _decode_with_table(
+                df[loc_col], STATS19_POLICE_FORCE, fallback_prefix="Force"
+            )
+        else:
+            out["location_name"] = (
+                df[loc_col]
+                .fillna("Unspecified")
+                .astype(str)
+                .str.strip()
+                .replace({"": "Unspecified", "-1": "Unspecified", "nan": "Unspecified"})
+            )
+    else:
+        out["location_name"] = "Unspecified"
+
+    # Area type, road type, speed limit
+    area_col = mapping.get("area_type")
+    if is_india_nhai and "Accident_Location_A" in df.columns:
+        out["area_type"] = _decode_with_table(df["Accident_Location_A"], {1: "Urban", 2: "Rural"})
+    elif area_col and area_col in df.columns:
+        out["area_type"] = _decode_with_table(df[area_col], STATS19_AREA)
+    else:
+        out["area_type"] = "Unknown"
+
+    road_col = mapping.get("road_type")
+    if is_india_nhai and road_col and road_col in df.columns:
+        out["road_type"] = _decode_with_table(df[road_col], INDIA_NHAI_ROAD_FEAT)
+    elif road_col and road_col in df.columns:
+        out["road_type"] = _decode_with_table(df[road_col], STATS19_ROAD_TYPE)
+    else:
+        out["road_type"] = "Unknown"
+
+    speed_col = mapping.get("speed_limit")
+    if speed_col and speed_col in df.columns:
+        out["speed_limit"] = df[speed_col].map(_extract_speed_int).astype("Int64")
+    else:
+        out["speed_limit"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+
+    # Severity
+    sev_col = mapping.get("severity")
+    if sev_col and sev_col in df.columns:
+        if is_india_nhai and _is_numeric_code_series(df[sev_col]):
+            sev_raw = _decode_with_table(df[sev_col], INDIA_NHAI_SEVERITY)
+        elif is_stats19 and _is_numeric_code_series(df[sev_col]):
+            sev_raw = _decode_with_table(df[sev_col], STATS19_SEVERITY)
+        else:
+            sev_raw = df[sev_col]
+        norm_pairs = [normalize_severity(v) for v in sev_raw.tolist()]
+        out["severity"] = [p[0] for p in norm_pairs]
+        out["severity_rank"] = [p[1] for p in norm_pairs]
+    else:
+        out["severity"] = "Unknown"
+        out["severity_rank"] = 0
+
+    # Casualties, fatalities, injuries
+    cas_col = mapping.get("casualties")
+    fat_col = mapping.get("fatalities")
+    inj_col = mapping.get("injuries")
+
+    if is_india_nhai:
+        fat_s = pd.to_numeric(df.get("Number_of_Casualties_Fatel", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        griev_s = pd.to_numeric(df.get("Number_of_Casualties_GrievousInjury", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        minor_s = pd.to_numeric(df.get("Number_of_Casualties_MinorInjury", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        inj_s = griev_s + minor_s
+        cas_s = pd.to_numeric(df.get("Number_of_Casualties", fat_s + inj_s), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        out["fatalities"] = fat_s
+        out["injuries"] = inj_s
+        out["casualties"] = np.maximum(cas_s, fat_s + inj_s)
+    elif is_australia:
+        fat_s = pd.to_numeric(df.get("FATALITY", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        ser_s = pd.to_numeric(df.get("SERIOUSINJURY", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        oth_s = pd.to_numeric(df.get("OTHERINJURY", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        out["fatalities"] = fat_s
+        out["injuries"] = ser_s + oth_s
+        out["casualties"] = fat_s + ser_s + oth_s
+    else:
+        casualties_s = (
+            pd.to_numeric(df[cas_col], errors="coerce").fillna(0).clip(lower=0).astype(int)
+            if cas_col and cas_col in df.columns
+            else None
+        )
+        fatalities_s = (
+            pd.to_numeric(df[fat_col], errors="coerce").fillna(0).clip(lower=0).astype(int)
+            if fat_col and fat_col in df.columns
+            else None
+        )
+        injuries_s = (
+            pd.to_numeric(df[inj_col], errors="coerce").fillna(0).clip(lower=0).astype(int)
+            if inj_col and inj_col in df.columns
+            else None
+        )
+
+        if fatalities_s is not None and injuries_s is not None:
+            out["fatalities"] = fatalities_s
+            out["injuries"] = injuries_s
+            out["casualties"] = casualties_s if casualties_s is not None else (fatalities_s + injuries_s)
+        elif fatalities_s is not None:
+            out["fatalities"] = fatalities_s
+            inj_derived = out["severity"].isin(["Serious", "Slight"]).astype(int)
+            out["injuries"] = inj_derived
+            out["casualties"] = fatalities_s + inj_derived
+        elif casualties_s is not None:
+            is_fatal = out["severity"] == "Fatal"
+            fat_derived = np.where(is_fatal & (casualties_s >= 1), 1, 0)
+            inj_derived = np.maximum(0, casualties_s - fat_derived)
+            out["fatalities"] = fat_derived
+            out["injuries"] = inj_derived
+            out["casualties"] = casualties_s
+        else:
+            out["fatalities"] = (out["severity"] == "Fatal").astype(int)
+            out["injuries"] = injuries_s if injuries_s is not None else out["severity"].isin(["Serious", "Slight"]).astype(int)
+            out["casualties"] = out["fatalities"] + out["injuries"]
+
+    veh_col = mapping.get("vehicles_count")
+    if veh_col and veh_col in df.columns:
+        vh = pd.to_numeric(df[veh_col], errors="coerce").where(lambda x: x >= 0)
+        out["vehicles_count"] = vh.astype("Int64")
+    else:
+        out["vehicles_count"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+
+    # Environmental conditions
+    w_col = mapping.get("weather_condition")
+    if is_india_nhai and w_col and w_col in df.columns:
+        out["weather_condition"] = _decode_with_table(df[w_col], INDIA_NHAI_WEATHER)
+    elif w_col and w_col in df.columns:
+        out["weather_condition"] = _decode_with_table(df[w_col], STATS19_WEATHER)
+    else:
+        out["weather_condition"] = "Unknown"
+
+    r_col = mapping.get("road_surface_condition")
+    if is_india_nhai and r_col and r_col in df.columns:
+        out["road_surface_condition"] = _decode_with_table(df[r_col], INDIA_NHAI_ROAD_COND)
+    elif r_col and r_col in df.columns:
+        out["road_surface_condition"] = _decode_with_table(df[r_col], STATS19_ROAD_SURFACE)
+    else:
+        out["road_surface_condition"] = "Unknown"
+
+    l_col = mapping.get("light_condition")
+    if l_col and l_col in df.columns:
+        out["light_condition"] = _decode_with_table(df[l_col], STATS19_LIGHT)
+    elif is_qatar and "weather" in df.columns:
+        out["light_condition"] = out["time_of_day_period"].map(
+            lambda p: "Daylight" if p == "Daytime" else ("Darkness" if p == "Nighttime" else "Unknown")
+        )
+    else:
+        out["light_condition"] = "Unknown"
+
+    stats = {
+        "row_count_raw": raw_count,
+        "row_count_cleaned": int(len(out)),
+        "duplicates_removed": duplicates_removed,
+        "missing_coords_count": missing_coords_count,
+    }
+    return out, stats

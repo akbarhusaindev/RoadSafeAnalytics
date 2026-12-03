@@ -21,16 +21,25 @@ export function FilterBar({
   const [dateFromDraft, setDateFromDraft] = useState(filters.date_from || "");
   const [dateToDraft, setDateToDraft] = useState(filters.date_to || "");
   const [dateWarning, setDateWarning] = useState("");
+  const [dateClampNote, setDateClampNote] = useState("");
+
+  const optionsReady =
+    Boolean(options.dataset_id) && String(options.dataset_id) === String(filters.dataset_id);
 
   useEffect(() => {
     setDateFromDraft(filters.date_from || "");
     setDateToDraft(filters.date_to || "");
+  }, [filters.date_from, filters.date_to]);
+
+  useEffect(() => {
     setDateWarning("");
-  }, [filters.date_from, filters.date_to, filters.dataset_id, filters.year]);
+    setDateClampNote("");
+  }, [filters.dataset_id, filters.year]);
 
   const commitDate = (key, rawVal) => {
     if (!rawVal) {
       setDateWarning("");
+      setDateClampNote("");
       onChange(key, "");
       return;
     }
@@ -38,14 +47,37 @@ export function FilterBar({
       setDateWarning("Enter a valid date (YYYY-MM-DD, year 1900–2100).");
       return;
     }
-    const nextFrom = key === "date_from" ? rawVal : dateFromDraft;
-    const nextTo = key === "date_to" ? rawVal : dateToDraft;
-    if (nextFrom && nextTo && nextFrom > nextTo) {
-      setDateWarning("'Date From' cannot be later than 'Date To'.");
-      return;
+
+    let normalized = rawVal;
+    let clampMsg = "";
+    if (optionsReady && options.min_date && normalized < options.min_date) {
+      normalized = options.min_date;
+      clampMsg = `Adjusted to dataset earliest date (${options.min_date}).`;
+    } else if (optionsReady && options.max_date && normalized > options.max_date) {
+      normalized = options.max_date;
+      clampMsg = `Adjusted to dataset latest date (${options.max_date}).`;
     }
+
     setDateWarning("");
-    onChange(key, rawVal);
+    setDateClampNote(clampMsg);
+
+    if (key === "date_from") {
+      setDateFromDraft(normalized);
+      onChange("date_from", normalized);
+      const currentTo = filters.date_to || dateToDraft;
+      if (currentTo && normalized > currentTo) {
+        setDateToDraft(normalized);
+        onChange("date_to", normalized);
+      }
+    } else {
+      setDateToDraft(normalized);
+      onChange("date_to", normalized);
+      const currentFrom = filters.date_from || dateFromDraft;
+      if (currentFrom && normalized < currentFrom) {
+        setDateFromDraft(normalized);
+        onChange("date_from", normalized);
+      }
+    }
   };
 
   const hasActiveFilters = Boolean(
@@ -57,10 +89,6 @@ export function FilterBar({
       filters.weather ||
       filters.road_surface
   );
-
-  const dateOutOfRange =
-    (filters.date_from && options.max_date && filters.date_from > options.max_date) ||
-    (filters.date_to && options.min_date && filters.date_to < options.min_date);
 
   return (
     <section
@@ -245,28 +273,25 @@ export function FilterBar({
         )}
       </div>
 
-      {autoNotice && (
+      {(autoNotice || dateClampNote) && (
         <div className="rounded border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 px-3 py-1.5 text-xs text-blue-800 dark:text-blue-200">
-          {autoNotice}
+          {dateClampNote || autoNotice}
         </div>
       )}
 
-      {(dateWarning || (hasActiveFilters && options.total_in_dataset > 0 && options.matching_count === 0)) && (
+      {(dateWarning || (optionsReady && hasActiveFilters && options.total_in_dataset > 0 && options.matching_count === 0)) && (
         <div className="rounded border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              {dateWarning
-                ? dateWarning
-                : dateOutOfRange
-                ? `Selected date filter falls outside dataset range (${options.min_date} to ${options.max_date}). Note: year-only datasets (Qatar/NZ) index records on Jan 1 — use the Year dropdown.`
-                : "No accident records match this exact filter combination."}
+              {dateWarning || "No accident records match this exact filter combination."}
             </span>
           </div>
           <button
             type="button"
             onClick={() => {
               setDateWarning("");
+              setDateClampNote("");
               onReset();
             }}
             className="font-semibold underline hover:no-underline"

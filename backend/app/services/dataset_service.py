@@ -17,35 +17,35 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
     "uk": {
         "country": "United Kingdom",
         "region": "Europe",
-        "name": "UK — DfT Road Safety Collisions (2023)",
+        "name": "UK — DfT Road Safety Collisions (2021–2025)",
         "filename": "sample_uk_dft_collisions_2023.csv",
         "publisher": "UK Department for Transport (DfT)",
         "license": "Open Government Licence v3.0",
-        "source_url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-2023.csv",
+        "source_url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-last-5-years.csv",
         "has_gps": True,
         "source_description": (
-            "UK Department for Transport STATS19 2023 Road Safety Data "
-            "(6,000 real collision records, Open Government Licence v3.0)."
+            "UK Department for Transport STATS19 Last-5-Years Road Safety Data "
+            "(6,000 uniformly sampled real collisions across 2021–2025, Open Government Licence v3.0)."
         ),
     },
     "india": {
-        "country": "India (Bengaluru)",
+        "country": "India (Karnataka Police)",
         "region": "South Asia",
-        "name": "India — Bengaluru Road Safety & CAS Alerts",
-        "filename": "sample_india_bengaluru_cas.csv",
-        "publisher": "Intel / Mobileye Bengaluru Open Fleet Collision-Avoidance Telemetry",
-        "license": "Public Research Dataset (CC BY 4.0 / GitHub Open Mirror)",
-        "source_url": "https://raw.githubusercontent.com/Riyaz18/road-accident/master/bangalore-cas-alerts.csv",
+        "name": "India — Karnataka Police Road Accident FIRs (2018–2024)",
+        "filename": "sample_india_karnataka_ksp_fir.csv",
+        "publisher": "Karnataka State Police (KSP) Official FIR Datathon Dataset",
+        "license": "Public Government FIR Release (Karnataka State Police)",
+        "source_url": "https://www.kaggle.com/datasets/vanshangaria/fir-details-karnataka-police",
         "has_gps": True,
         "source_description": (
-            "Bengaluru BBMP Road Safety Collision-Avoidance System (CAS) telemetry alerts "
-            "(5,000 geolocated real-world near-crash/hazard events across 45+ wards; casualty counts recorded as 0)."
+            "Official Karnataka State Police (KSP) FIR records filtered to Motor Vehicle Accidents "
+            "(7,500 proportionally sampled real geolocated police FIRs across 2018–2024)."
         ),
     },
     "uae": {
         "country": "UAE (Dubai)",
         "region": "Middle East",
-        "name": "Middle East (Dubai) — Traffic Incident Reports",
+        "name": "Middle East (Dubai) — Traffic Incident Reports (2023–2025)",
         "filename": "sample_uae_dubai_accidents.csv",
         "publisher": "Dubai Traffic Incidents Open Feed (Esri ArcGIS FeatureServer)",
         "license": "Open Data",
@@ -53,13 +53,13 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
         "has_gps": True,
         "source_description": (
             "Dubai geolocated Traffic Accidents feed via ArcGIS FeatureServer "
-            "(5,000 real incident records with High/Low severity and COMM_NAME_EN districts; casualty counts recorded as 0)."
+            "(5,509 proportionally sampled real incidents across all 12 months of 2023–2025; casualty headcounts unrecorded)."
         ),
     },
     "usa": {
         "country": "United States (DC)",
         "region": "North America",
-        "name": "USA — Washington DC Crashes",
+        "name": "USA — Washington DC Crashes (2018–2026)",
         "filename": "sample_usa_dc_crashes.csv",
         "publisher": "District of Columbia Open Data (DC GIS)",
         "license": "Public Domain / DC Open Data",
@@ -67,13 +67,13 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
         "has_gps": True,
         "source_description": (
             "District of Columbia Open Data Crashes in DC "
-            "(2,000 real geolocated police crash reports)."
+            "(4,801 proportionally sampled geolocated police crashes across 2018–2026)."
         ),
     },
     "canada": {
         "country": "Canada (Montreal)",
         "region": "North America",
-        "name": "Canada — Montreal Road Collisions",
+        "name": "Canada — Montreal Road Collisions (2018–2021)",
         "filename": "sample_canada_montreal_crashes.csv",
         "publisher": "Ville de Montréal / SPVM Open Data",
         "license": "CC BY 4.0",
@@ -81,7 +81,7 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
         "has_gps": True,
         "source_description": (
             "Ville de Montréal / SPVM Open Data Collisions Routières "
-            "(4,000 real geolocated collision reports)."
+            "(5,000 uniformly sampled real geolocated collision reports across 2018–2021)."
         ),
     },
     "australia": {
@@ -101,7 +101,7 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
     "new_zealand": {
         "country": "New Zealand",
         "region": "Oceania",
-        "name": "New Zealand — NZTA CAS Road Crashes",
+        "name": "New Zealand — NZTA CAS Road Crashes (2018–2026)",
         "filename": "sample_new_zealand_cas_crashes.csv",
         "publisher": "Waka Kotahi NZ Transport Agency",
         "license": "CC BY 4.0",
@@ -109,13 +109,13 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
         "has_gps": True,
         "source_description": (
             "Waka Kotahi NZTA Crash Analysis System (CAS) Open Data "
-            "(4,000 real geolocated records, CC-BY 4.0)."
+            "(4,499 proportionally sampled geolocated crashes 2018–2026, CC-BY 4.0)."
         ),
     },
     "france": {
         "country": "France",
         "region": "Europe",
-        "name": "France — BAAC Road Traffic Accidents",
+        "name": "France — BAAC Road Traffic Accidents (2018–2024)",
         "filename": "sample_france_baac_accidents.csv",
         "publisher": "French Ministry of the Interior (BAAC)",
         "license": "Licence Ouverte / Open Licence",
@@ -123,7 +123,7 @@ SAMPLE_DATASETS_CATALOG: Dict[str, Dict[str, Any]] = {
         "has_gps": True,
         "source_description": (
             "French Ministry of the Interior BAAC via Opendatasoft "
-            "(4,000 real geolocated records, Licence Ouverte)."
+            "(4,552 proportionally sampled real geolocated crashes across 2018–2024, Licence Ouverte)."
         ),
     },
 }

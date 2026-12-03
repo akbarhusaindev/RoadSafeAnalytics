@@ -130,6 +130,8 @@ def test_usa_dc_and_nz_and_year_filter(client):
     y_res = client.get(f"/api/dashboard/summary?dataset_id={ds_nz}&year=2024").json()
     assert y_res["kpis"]["total_accidents"] == 1
     assert y_res["kpis"]["total_injuries"] == 1
+    acc_nz = client.get(f"/api/accidents?dataset_id={ds_nz}").json()
+    assert all(item["month"] is None and item["hour"] is None for item in acc_nz["items"])
 
 
 def test_dubai_uae_and_bengaluru_india_gps_hotspots(client):
@@ -199,3 +201,35 @@ def test_dubai_uae_and_bengaluru_india_gps_hotspots(client):
     dash_in = client.get(f"/api/dashboard/summary?dataset_id={ds_in['id']}").json()
     assert dash_in["kpis"]["total_fatalities"] == 0
     assert dash_in["kpis"]["total_injuries"] == 0
+
+
+def test_india_ksp_multiyear_fir_schema(client):
+    ksp_csv = (
+        "District_Name,UnitName,FIR_YEAR,FIR_MONTH,FIR_Day,FIR Type,CrimeGroup_Name,CrimeHead_Name,"
+        "Latitude,Longitude,ActSection,Male,Female,Boy,Girl,VICTIM COUNT,Unit_ID,FIR_DATE\n"
+        "Bengaluru City,Halasur Traffic PS,2018,1,1,Heinous,MOTOR VEHICLE ACCIDENTS FATAL,Other Roads,12.9784,77.6288,\"IPC 1860 U/s: 279,304(A)\",1,0,0,0,0,1775,2018-01-01\n"
+        "Bengaluru City,Madivala Traffic PS,2020,6,15,Non Heinous,MOTOR VEHICLE ACCIDENTS NON-FATAL,National Highways,12.9117,77.6260,\"IPC 1860 U/s: 279,338\",0,2,0,0,0,1763,2020-06-15\n"
+        "Mysuru City,Devaraja Traffic PS,2022,9,10,Non Heinous,MOTOR VEHICLE ACCIDENTS NON-FATAL,State Highways,12.3051,76.6551,\"IPC 1860 U/s: 279,337\",1,0,0,0,0,1801,2022-09-10\n"
+        "Bengaluru City,Devanahalli Traffic PS,2024,2,20,Non Heinous,MOTOR VEHICLE ACCIDENTS NON-FATAL,Other Roads,13.0730,77.6436,\"IPC 1860 U/s: 279\",0,0,0,0,0,1899,2024-02-20\n"
+    )
+    prev = client.post("/api/datasets/preview", files=make_csv_file(ksp_csv, "ksp.csv"))
+    assert prev.status_code == 200
+    assert prev.json()["detected_format"] == "India Karnataka State Police Road Accident FIRs (KSP)"
+
+    res = client.post("/api/datasets/upload", files=make_csv_file(ksp_csv, "ksp.csv"), data={"name": "KSP Mini"})
+    assert res.status_code == 201
+    ds = res.json()
+    assert ds["row_count_cleaned"] == 4
+    assert ds["missing_coords_count"] == 0
+
+    f_opts = client.get(f"/api/datasets/filters?dataset_id={ds['id']}").json()
+    assert f_opts["years"] == [2024, 2022, 2020, 2018]
+    assert set(f_opts["severities"]) == {"Fatal", "Serious", "Slight", "Property Damage Only"}
+
+    dash = client.get(f"/api/dashboard/summary?dataset_id={ds['id']}").json()
+    assert dash["kpis"]["total_fatalities"] == 1
+    assert dash["kpis"]["total_injuries"] == 3
+
+    acc = client.get(f"/api/accidents?dataset_id={ds['id']}&page_size=10").json()
+    # Date-only FIRs must leave hour unassigned rather than falsely assuming midnight 00:00
+    assert all(item["hour"] is None for item in acc["items"])

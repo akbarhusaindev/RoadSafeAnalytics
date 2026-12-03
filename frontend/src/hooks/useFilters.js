@@ -12,23 +12,25 @@ const INITIAL_FILTERS = {
   road_surface: "",
 };
 
+const EMPTY_OPTIONS = {
+  dataset_id: null,
+  total_in_dataset: 0,
+  matching_count: 0,
+  years: [],
+  locations: [],
+  severities: [],
+  weather_conditions: [],
+  road_surfaces: [],
+  min_date: null,
+  max_date: null,
+};
+
 export function useFilters() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [datasets, setDatasets] = useState([]);
   const [autoNotice, setAutoNotice] = useState("");
   const lastChangedKeyRef = useRef(null);
-  const [options, setOptions] = useState({
-    dataset_id: null,
-    total_in_dataset: 0,
-    matching_count: 0,
-    years: [],
-    locations: [],
-    severities: [],
-    weather_conditions: [],
-    road_surfaces: [],
-    min_date: null,
-    max_date: null,
-  });
+  const [options, setOptions] = useState(EMPTY_OPTIONS);
 
   const refreshDatasets = useCallback(async () => {
     const list = await api.listDatasets();
@@ -86,6 +88,9 @@ export function useFilters() {
   const updateFilter = useCallback((key, value) => {
     lastChangedKeyRef.current = key;
     setAutoNotice("");
+    if (key === "dataset_id") {
+      setOptions(EMPTY_OPTIONS);
+    }
     setFilters((prev) => {
       if (key === "dataset_id") {
         return {

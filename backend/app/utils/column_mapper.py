@@ -33,7 +33,7 @@ COLUMN_SYNONYMS: Dict[str, List[str]] = {
         "report_number", "incident_id", "accident_id", "sl_no", "id",
     ],
     "accident_date": [
-        "accident_date", "dt_accdn", "reportdate", "acc_time",
+        "fir_date", "accident_date", "dt_accdn", "reportdate", "acc_time",
         "devicecode_time_recordedtime_$date", "crash_date", "date", "datetime",
         "crashyear", "accident_year", "crash_date_time", "crash_datetime",
         "accident_datetime", "start_time", "occurred_at",
@@ -45,7 +45,7 @@ COLUMN_SYNONYMS: Dict[str, List[str]] = {
     "latitude": ["latitude", "devicecode_location_latitude", "loc_lat", "lat", "y_coord", "lat_dd"],
     "longitude": ["longitude", "devicecode_location_longitude", "loc_long", "long", "lon", "lng", "x_coord", "lon_dd"],
     "location_name": [
-        "lga_name", "tlaname", "comm_name_en", "devicecode_location_wardname",
+        "district_name", "lga_name", "tlaname", "comm_name_en", "devicecode_location_wardname",
         "region", "ward", "rue_accdn", "mrc", "dep_name",
         "nom_com", "com_name", "police_force", "local_authority_ons_district",
         "borough", "municipality", "city", "county", "district", "street_name",
@@ -53,7 +53,7 @@ COLUMN_SYNONYMS: Dict[str, List[str]] = {
     ],
     "severity": [
         "collision_severity", "crashseverity", "accident_severity_c",
-        "accident_severity", "severity", "devicecode_pyld_alarmtype",
+        "accident_severity", "severity", "crimegroup_name", "devicecode_pyld_alarmtype",
         "gravite", "grav", "most_severe_injury",
         "injury_severity", "acrs_report_type", "crash_severity",
     ],
@@ -88,7 +88,7 @@ COLUMN_SYNONYMS: Dict[str, List[str]] = {
         "cd_eclrm", "lighting", "lum",
     ],
     "road_type": [
-        "road_type", "street_class", "road_feature_e", "cd_categ_route", "catr",
+        "road_type", "street_class", "crimehead_name", "road_feature_e", "cd_categ_route", "catr",
         "trafficway_type", "road_class", "highway_type",
     ],
     "speed_limit": [
@@ -205,6 +205,8 @@ def suggest_column_mapping(columns: List[str]) -> Tuple[Dict[str, Optional[str]]
     cols_lower = set(normalized.keys())
     if {"collision_index", "collision_severity", "light_conditions"}.issubset(cols_lower):
         detected_format = "UK DfT STATS19 Road Safety Data"
+    elif {"fir_date", "crimegroup_name", "crimehead_name", "district_name"}.issubset(cols_lower):
+        detected_format = "India Karnataka State Police Road Accident FIRs (KSP)"
     elif {"acc_id", "acc_time", "comm_name_en"}.issubset(cols_lower):
         detected_format = "Dubai Police Traffic Incident Reports (UAE)"
     elif {"devicecode_location_latitude", "devicecode_pyld_alarmtype", "devicecode_location_wardname"}.issubset(cols_lower):
@@ -435,8 +437,11 @@ def preprocess_dataframe(
     is_bengaluru_cas = "Bengaluru" in detected_format or (
         {"deviceCode_location_latitude", "deviceCode_pyld_alarmType", "deviceCode_location_wardName"}.issubset(set(df.columns))
     )
+    is_ksp_fir = "Karnataka State Police" in detected_format or (
+        {"FIR_DATE", "CrimeGroup_Name", "ActSection"}.issubset(set(df.columns))
+    )
 
-    if not is_stats19 and not is_india_nhai and not is_montreal and not is_dubai and not is_bengaluru_cas:
+    if not is_stats19 and not is_india_nhai and not is_montreal and not is_dubai and not is_bengaluru_cas and not is_ksp_fir:
         sev_col = mapping.get("severity")
         light_col = mapping.get("light_condition")
         if sev_col and sev_col in df.columns and _is_numeric_code_series(df[sev_col]):
@@ -454,6 +459,12 @@ def preprocess_dataframe(
     date_col = mapping.get("accident_date")
     time_col = mapping.get("accident_time")
 
+    is_year_only_date = False
+    if not is_bengaluru_cas and date_col and date_col in df.columns and len(df) > 0:
+        num_dates = pd.to_numeric(df[date_col], errors="coerce")
+        if float(num_dates.notna().mean()) > 0.9 and float(num_dates.between(1900, 2100).mean()) > 0.9:
+            is_year_only_date = True
+
     if is_bengaluru_cas and date_col and date_col in df.columns:
         parsed_dt = (
             pd.to_datetime(df[date_col], errors="coerce", utc=True)
@@ -465,22 +476,44 @@ def preprocess_dataframe(
     else:
         parsed_dt = pd.Series(pd.NaT, index=df.index)
 
-    if time_col and time_col in df.columns:
+    if is_year_only_date:
+        hour_series = pd.Series(pd.NA, index=df.index, dtype="Int64")
+    elif time_col and time_col in df.columns:
         hour_series = _parse_flexible_hour(df[time_col], parsed_dt)
     else:
-        hour_series = parsed_dt.dt.hour
+        non_null_dt = parsed_dt.dropna()
+        has_clock_time = bool(
+            not non_null_dt.empty
+            and (
+                (non_null_dt.dt.hour != 0)
+                | (non_null_dt.dt.minute != 0)
+                | (non_null_dt.dt.second != 0)
+            ).any()
+        )
+        hour_series = (
+            parsed_dt.dt.hour
+            if has_clock_time
+            else pd.Series(pd.NA, index=df.index, dtype="Int64")
+        )
 
     out["accident_datetime"] = parsed_dt
     out["accident_date"] = parsed_dt.dt.date
     out["year"] = parsed_dt.dt.year.astype("Int64")
-    out["month"] = parsed_dt.dt.month.astype("Int64")
-    out["day_of_week"] = parsed_dt.dt.day_of_week.astype("Int64")
-    out["day_name"] = parsed_dt.dt.day_of_week.map(
-        lambda d: DAY_NAMES[int(d)] if pd.notna(d) else None
-    )
-    out["is_weekend"] = parsed_dt.dt.day_of_week.map(
-        lambda d: bool(int(d) >= 5) if pd.notna(d) else None
-    )
+    if is_year_only_date:
+        # Year-only feeds (e.g. NZTA CAS) do not contain calendar month/day; avoid fabricating Jan 1 spikes
+        out["month"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+        out["day_of_week"] = pd.Series(pd.NA, index=df.index, dtype="Int64")
+        out["day_name"] = None
+        out["is_weekend"] = None
+    else:
+        out["month"] = parsed_dt.dt.month.astype("Int64")
+        out["day_of_week"] = parsed_dt.dt.day_of_week.astype("Int64")
+        out["day_name"] = parsed_dt.dt.day_of_week.map(
+            lambda d: DAY_NAMES[int(d)] if pd.notna(d) else None
+        )
+        out["is_weekend"] = parsed_dt.dt.day_of_week.map(
+            lambda d: bool(int(d) >= 5) if pd.notna(d) else None
+        )
 
     out["hour"] = hour_series.astype("Int64")
     out["time_of_day_period"] = out["hour"].map(
@@ -549,7 +582,15 @@ def preprocess_dataframe(
 
     # Area type, road type, speed limit
     area_col = mapping.get("area_type")
-    if is_india_nhai and "Accident_Location_A" in df.columns:
+    if is_ksp_fir:
+        ch = df.get("CrimeHead_Name", pd.Series("", index=df.index)).fillna("").astype(str)
+        dist = df.get("District_Name", pd.Series("", index=df.index)).fillna("").astype(str)
+        out["area_type"] = np.where(
+            ch.isin(["National Highways", "State Highways"]),
+            "Highway Corridor",
+            np.where(dist.str.contains("City", case=False, na=False), "Urban", "District / Rural"),
+        )
+    elif is_india_nhai and "Accident_Location_A" in df.columns:
         out["area_type"] = _decode_with_table(df["Accident_Location_A"], {1: "Urban", 2: "Rural"})
     elif area_col and area_col in df.columns:
         out["area_type"] = _decode_with_table(df[area_col], STATS19_AREA)
@@ -593,6 +634,43 @@ def preprocess_dataframe(
         norm_pairs = [normalize_severity(v) for v in sev_labels.tolist()]
         out["severity"] = [p[0] for p in norm_pairs]
         out["severity_rank"] = [p[1] for p in norm_pairs]
+    elif is_ksp_fir:
+        cg = df.get("CrimeGroup_Name", pd.Series("", index=df.index)).fillna("").astype(str).str.upper()
+        act = df.get("ActSection", pd.Series("", index=df.index)).fillna("").astype(str).str.upper()
+        is_fatal = (
+            (cg.str.contains("FATAL", na=False) & ~cg.str.contains("NON-FATAL", na=False))
+            | act.str.contains(r"304\(?A\)?", regex=True, na=False)
+        )
+        has_grievous = act.str.contains(r"\b338\b", regex=True, na=False)
+        has_simple = act.str.contains(r"\b337\b", regex=True, na=False)
+
+        sev_labels = np.where(
+            is_fatal,
+            "Fatal",
+            np.where(has_grievous, "Serious", np.where(has_simple, "Slight", "Property Damage Only")),
+        )
+        norm_pairs = [normalize_severity(v) for v in sev_labels.tolist()]
+        out["severity"] = [p[0] for p in norm_pairs]
+        out["severity_rank"] = [p[1] for p in norm_pairs]
+
+        victims_sum = (
+            pd.to_numeric(df.get("Male", 0), errors="coerce").fillna(0).clip(lower=0)
+            + pd.to_numeric(df.get("Female", 0), errors="coerce").fillna(0).clip(lower=0)
+            + pd.to_numeric(df.get("Boy", 0), errors="coerce").fillna(0).clip(lower=0)
+            + pd.to_numeric(df.get("Girl", 0), errors="coerce").fillna(0).clip(lower=0)
+        ).astype(int)
+        recorded_vc = pd.to_numeric(df.get("VICTIM COUNT", 0), errors="coerce").fillna(0).clip(lower=0).astype(int)
+        total_victims = np.maximum(victims_sum, recorded_vc)
+
+        fat_s = np.where(is_fatal, 1, 0)
+        inj_s = np.where(
+            is_fatal,
+            np.maximum(0, total_victims - 1),
+            np.maximum(total_victims, np.where(has_grievous | has_simple, 1, 0)),
+        )
+        out["fatalities"] = fat_s.astype(int)
+        out["injuries"] = inj_s.astype(int)
+        out["casualties"] = (fat_s + inj_s).astype(int)
     else:
         sev_col = mapping.get("severity")
         if sev_col and sev_col in df.columns:
